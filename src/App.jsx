@@ -1,40 +1,55 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import AMapLoader from "@amap/amap-jsapi-loader";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
-  ArrowLeft,
-  BookOpenText,
+  AlertCircle,
+  BadgeDollarSign,
   ChevronRight,
   Clock3,
-  Compass,
-  Droplets,
+  CookingPot,
+  CupSoda,
+  ExternalLink,
+  Flame,
+  Heart,
   Home,
-  Leaf,
-  MapPinned,
-  Route,
-  Scale,
+  LoaderCircle,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  Play,
   Sparkles,
-  Thermometer,
-  Timer,
-  Waves,
-  X,
+  Star,
+  Store,
+  Trophy,
+  Video,
 } from "lucide-react";
-import { getTeaRecommendation, mapRegions } from "./data/tea.js";
+import {
+  featuredDrink,
+  homemadeRecipes,
+  hotVideos,
+  nearbySearchHints,
+  rankingTabs,
+} from "./data/tea.js";
 
 gsap.registerPlugin(useGSAP);
 
+const AMAP_KEY = import.meta.env.VITE_AMAP_KEY || "";
+const AMAP_SECURITY_JS_CODE = import.meta.env.VITE_AMAP_SECURITY_JS_CODE || "";
+
 const navItems = [
-  { id: "home", label: "今日茶", icon: Home },
-  { id: "map", label: "茶地图", icon: MapPinned },
+  { id: "home", label: "新品", icon: Home },
+  { id: "rankings", label: "排行", icon: Trophy },
+  { id: "nearby", label: "附近", icon: Store },
+  { id: "recipes", label: "在家做", icon: CookingPot },
+  { id: "videos", label: "视频", icon: Video },
 ];
 
-function formatClock(date) {
-  return new Intl.DateTimeFormat("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
-}
+const rankingIcons = {
+  heat: Flame,
+  reputation: Star,
+  price: BadgeDollarSign,
+};
 
 function useViewEntrance(scope, dependencies = []) {
   useGSAP(
@@ -42,16 +57,16 @@ function useViewEntrance(scope, dependencies = []) {
       const mm = gsap.matchMedia();
 
       mm.add("(prefers-reduced-motion: reduce)", () => {
-        gsap.set("[data-animate]", { autoAlpha: 1, y: 0, scale: 1, clearProps: "all" });
+        gsap.set("[data-reveal]", { autoAlpha: 1, y: 0, scale: 1, clearProps: "all" });
       });
 
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from("[data-animate]", {
+        gsap.from("[data-reveal]", {
           autoAlpha: 0,
           y: 18,
-          duration: 0.68,
+          duration: 0.56,
           ease: "power3.out",
-          stagger: 0.08,
+          stagger: 0.07,
           clearProps: "transform,opacity,visibility",
         });
       });
@@ -63,571 +78,559 @@ function useViewEntrance(scope, dependencies = []) {
 }
 
 function App() {
-  const [now, setNow] = useState(() => new Date());
   const [screen, setScreen] = useState("home");
-  const [activeRegionId, setActiveRegionId] = useState(mapRegions[0].id);
+  const [activeRankingTabId, setActiveRankingTabId] = useState(rankingTabs[0].id);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const openRankings = (tabId = activeRankingTabId) => {
+    setActiveRankingTabId(tabId);
+    setScreen("rankings");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
-  const recommendation = useMemo(() => getTeaRecommendation(now), [now]);
-  const activeRegion = mapRegions.find((region) => region.id === activeRegionId) || mapRegions[0];
-
-  const goHome = () => setScreen("home");
-  const goMap = () => setScreen("map");
-  const goDetail = () => setScreen("detail");
+  const activeView = useMemo(() => {
+    if (screen === "rankings") {
+      return <RankingsView activeTabId={activeRankingTabId} onTabChange={setActiveRankingTabId} />;
+    }
+    if (screen === "nearby") return <NearbyView />;
+    if (screen === "recipes") return <RecipesView />;
+    if (screen === "videos") return <VideosView />;
+    return <NewProductView onOpenRankings={openRankings} />;
+  }, [activeRankingTabId, screen]);
 
   return (
     <div className="app-shell">
-      {screen === "detail" ? (
-        <TeaDetail tea={recommendation.tea} onBack={goHome} />
-      ) : (
-        <>
-          <main className="app-main">
-            {screen === "home" ? (
-              <TodayTea recommendation={recommendation} now={now} onOpenDetail={goDetail} />
-            ) : (
-              <TeaMap
-                activeRegion={activeRegion}
-                activeRegionId={activeRegionId}
-                onSelectRegion={setActiveRegionId}
-              />
-            )}
-          </main>
-          <BottomNav active={screen} onHome={goHome} onMap={goMap} />
-        </>
-      )}
+      <main className="app-main">{activeView}</main>
+      <BottomNav active={screen} onChange={setScreen} />
     </div>
   );
 }
 
-function TodayTea({ recommendation, now, onOpenDetail }) {
-  const rootRef = useRef(null);
-  const { tea, season, timeSlot, exact } = recommendation;
-
-  useViewEntrance(rootRef, [tea.id, season.id, timeSlot.id]);
-
+function PageHeader({ eyebrow, title, icon: Icon, meta }) {
   return (
-    <main className="home-view animated-view" ref={rootRef}>
-      <header className="page-header" data-animate>
-        <div>
-          <p className="eyebrow">今日茶席</p>
-          <h1>现在适合喝 {tea.name}</h1>
-        </div>
-        <div className="time-chip" aria-label={`当前时间 ${formatClock(now)}`}>
-          <Clock3 size={16} aria-hidden="true" />
-          <span>{formatClock(now)}</span>
-        </div>
-      </header>
-
-      <section className="context-band" aria-label="推荐依据" data-animate>
-        <span>{season.label}</span>
-        <span>{timeSlot.label}</span>
-        <span>{exact ? "精准匹配" : "季节推荐"}</span>
-      </section>
-
-      <TeaScene tea={tea} />
-
-      <button className="tea-card" type="button" onClick={onOpenDetail} data-animate>
-        <span className="tea-card__art" style={{ "--tea": tea.color, "--accent": tea.accent }}>
-          <Leaf size={54} strokeWidth={1.6} aria-hidden="true" />
+    <header className="page-header" data-reveal>
+      <div>
+        <p className="eyebrow">{eyebrow}</p>
+        <h1>{title}</h1>
+      </div>
+      {Icon ? (
+        <span className="header-mark" aria-label={meta}>
+          <Icon size={22} aria-hidden="true" />
         </span>
-        <span className="tea-card__content">
-          <span className="tea-card__kicker">{tea.category} · {tea.origin}</span>
-          <strong>{tea.headline}</strong>
-          <span className="tea-card__reason">{tea.reason}</span>
-          <span className="tag-row" aria-label="风味标签">
-            {tea.flavor.map((item) => (
-              <span className="tag" key={item}>{item}</span>
-            ))}
-          </span>
-        </span>
-        <ChevronRight className="tea-card__arrow" size={22} aria-hidden="true" />
-      </button>
-
-      <TeaCultureStrip tea={tea} />
-
-      <section className="brew-grid" aria-label="冲泡参数" data-animate>
-        <InfoTile icon={Thermometer} label="水温" value={tea.brew.water} />
-        <InfoTile icon={Scale} label="投茶" value={tea.brew.leaf} />
-        <InfoTile icon={Timer} label="时间" value={tea.brew.steep} />
-        <InfoTile icon={Droplets} label="茶具" value={tea.brew.ware} />
-      </section>
-
-      <section className="note-panel tea-note" data-animate>
-        <h2>今天的小提示</h2>
-        <p>{tea.brew.tips}</p>
-      </section>
-    </main>
+      ) : null}
+    </header>
   );
 }
 
-function TeaScene({ tea, compact = false }) {
-  const sceneRef = useRef(null);
+function NewProductView({ onOpenRankings }) {
+  const rootRef = useRef(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  useViewEntrance(rootRef, [isDetailOpen]);
+
+  return (
+    <section className="view new-view" ref={rootRef}>
+      <PageHeader eyebrow="奶茶新品" title="今天先喝这一杯" icon={CupSoda} meta="新品推荐" />
+
+      <section className="hero-panel" data-reveal>
+        <div className="hero-copy">
+          <span className="launch-pill">{featuredDrink.launchTag}</span>
+          <h2>{featuredDrink.name}</h2>
+          <p>{featuredDrink.headline}</p>
+          <div className="hero-actions">
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => setIsDetailOpen((current) => !current)}
+              aria-expanded={isDetailOpen}
+            >
+              <Sparkles size={17} aria-hidden="true" />
+              {isDetailOpen ? "收起详情" : "查看新品详情"}
+            </button>
+            <span className="price-chip">{featuredDrink.price}</span>
+          </div>
+        </div>
+        <MilkTeaCup />
+
+        {isDetailOpen ? (
+          <article className="product-detail" data-reveal>
+            <div className="section-title">
+              <div>
+                <p className="eyebrow">{featuredDrink.brand}</p>
+                <h2>新品详情</h2>
+              </div>
+              <Sparkles size={20} aria-hidden="true" />
+            </div>
+            <p>{featuredDrink.description}</p>
+            <TagRow tags={featuredDrink.tags} />
+            <div className="detail-highlight-grid" aria-label="新品亮点">
+              {featuredDrink.highlights.map((item) => (
+                <article className="detail-highlight" key={item.label}>
+                  <span>{item.label}</span>
+                  <strong>{item.value}</strong>
+                  <p>{item.note}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+        ) : null}
+      </section>
+
+      <section className="stat-grid" aria-label="新品数据" data-reveal>
+        <MetricTile icon={Flame} label="热度" value={featuredDrink.heat} />
+        <MetricTile icon={Star} label="口碑" value={featuredDrink.rating} />
+        <MetricTile icon={CupSoda} label="杯型" value={featuredDrink.cupSize} />
+      </section>
+
+      <RankingPreview onOpenRankings={onOpenRankings} />
+    </section>
+  );
+}
+
+function RankingPreview({ onOpenRankings }) {
+  return (
+    <section className="ranking-preview" aria-label="排行榜简化版" data-reveal>
+      <div className="section-title">
+        <div>
+          <p className="eyebrow">排行榜简化版</p>
+          <h2>先看榜单前两名</h2>
+        </div>
+        <Trophy size={20} aria-hidden="true" />
+      </div>
+      <div className="ranking-preview__grid">
+        {rankingTabs.map((tab) => {
+          const Icon = rankingIcons[tab.id] || Trophy;
+          const topEntries = tab.entries.slice(0, 2);
+
+          return (
+            <button
+              className="ranking-preview-card"
+              key={tab.id}
+              type="button"
+              onClick={() => onOpenRankings(tab.id)}
+              aria-label={`查看${tab.label}完整排行榜`}
+            >
+              <span className="ranking-preview-card__head">
+                <span>
+                  <Icon size={17} aria-hidden="true" />
+                  {tab.label}
+                </span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </span>
+              <span className="ranking-preview-card__list">
+                {topEntries.map((entry, index) => (
+                  <span className="ranking-preview-row" key={entry.name}>
+                    <em>{index + 1}</em>
+                    <span>{entry.name}</span>
+                    <strong>{entry.metric}</strong>
+                  </span>
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function MilkTeaCup() {
+  const cupRef = useRef(null);
 
   useGSAP(
     () => {
       const mm = gsap.matchMedia();
 
-      mm.add("(prefers-reduced-motion: reduce)", () => {
-        gsap.set(".steam-line, .tea-ripple, .floating-leaf", { clearProps: "all" });
-      });
-
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".tea-cup", {
-          autoAlpha: 0,
-          y: 18,
-          scale: 0.96,
-          duration: 0.75,
-          ease: "power3.out",
-          clearProps: "transform,opacity,visibility",
-        });
-        gsap.from(".floating-leaf", {
-          autoAlpha: 0,
-          y: 12,
-          rotation: -12,
-          duration: 0.72,
-          ease: "power2.out",
-          stagger: 0.1,
-          clearProps: "opacity,visibility",
-        });
-        gsap.to(".floating-leaf", {
-          y: (index) => (index % 2 === 0 ? -10 : 8),
-          x: (index) => (index % 2 === 0 ? 7 : -6),
-          rotation: (index) => (index % 2 === 0 ? 9 : -8),
-          duration: 3.8,
+        gsap.to(".bubble", {
+          y: (index) => (index % 2 === 0 ? -10 : -16),
+          duration: 2.4,
           ease: "sine.inOut",
           repeat: -1,
           yoyo: true,
-          stagger: 0.35,
+          stagger: 0.18,
         });
         gsap.fromTo(
-          ".steam-line",
-          { autoAlpha: 0, y: 12, scaleY: 0.8 },
-          {
-            autoAlpha: 0.78,
-            y: -20,
-            scaleY: 1.18,
-            duration: 2.8,
-            ease: "sine.inOut",
-            repeat: -1,
-            yoyo: true,
-            stagger: 0.34,
-          },
-        );
-        gsap.fromTo(
-          ".tea-ripple",
-          { autoAlpha: 0.55, scale: 0.86 },
-          {
-            autoAlpha: 0,
-            scale: 1.24,
-            duration: 2.6,
-            ease: "sine.out",
-            repeat: -1,
-            stagger: 0.7,
-          },
+          ".cup-shine",
+          { xPercent: -55, autoAlpha: 0.35 },
+          { xPercent: 55, autoAlpha: 0.75, duration: 2.8, repeat: -1, yoyo: true, ease: "sine.inOut" },
         );
       });
 
       return () => mm.revert();
     },
-    { scope: sceneRef, dependencies: [tea.id] },
+    { scope: cupRef },
   );
 
   return (
-    <section
-      className={`tea-scene ${compact ? "tea-scene--compact" : ""}`}
-      ref={sceneRef}
-      style={{ "--tea": tea.color, "--accent": tea.accent }}
-      data-animate
-      aria-label="茶席场景"
-    >
-      <div className="tea-scene__copy">
-        <p className="eyebrow">茶席气息</p>
-        <h2>{tea.mood}</h2>
-        <span>{tea.scene}</span>
-      </div>
-      <div className="tea-stage" aria-hidden="true">
-        <Leaf className="floating-leaf floating-leaf--one" size={30} />
-        <Leaf className="floating-leaf floating-leaf--two" size={22} />
-        <Leaf className="floating-leaf floating-leaf--three" size={18} />
-        <div className="steam">
-          <span className="steam-line" />
-          <span className="steam-line" />
-          <span className="steam-line" />
-        </div>
-        <div className="tea-cup">
-          <span className="tea-ripple" />
-          <span className="tea-ripple" />
-          <span className="tea-surface" />
-        </div>
-        <div className="cup-shadow" />
-      </div>
-    </section>
+    <div className="milk-tea-art" ref={cupRef} aria-hidden="true">
+      <span className="straw" />
+      <span className="cup-lid" />
+      <span className="cup-body">
+        <span className="tea-fill" />
+        <span className="cup-shine" />
+        <span className="bubble bubble-one" />
+        <span className="bubble bubble-two" />
+        <span className="bubble bubble-three" />
+        <span className="bubble bubble-four" />
+      </span>
+      <span className="cup-base" />
+    </div>
   );
 }
 
-function TeaCultureStrip({ tea }) {
+function MetricTile({ icon: Icon, label, value }) {
   return (
-    <section className="culture-strip" data-animate aria-label="今日茶事">
-      <CultureItem icon={Sparkles} label="香气" value={tea.flavor.join(" · ")} />
-      <CultureItem icon={Droplets} label="茶器" value={tea.wareNote} />
-      <CultureItem icon={BookOpenText} label="茶事" value={tea.cultureNote} />
-    </section>
-  );
-}
-
-function CultureItem({ icon: Icon, label, value }) {
-  return (
-    <article className="culture-item">
-      <Icon size={17} aria-hidden="true" />
+    <article className="metric-tile">
+      <Icon size={18} aria-hidden="true" />
       <span>{label}</span>
-      <p>{value}</p>
+      <strong>{value}</strong>
     </article>
   );
 }
 
-function InfoTile({ icon: Icon, label, value, featured = false }) {
+function RankingsView({ activeTabId, onTabChange }) {
+  const rootRef = useRef(null);
+  const activeTab = rankingTabs.find((tab) => tab.id === activeTabId) || rankingTabs[0];
+  const ActiveIcon = rankingIcons[activeTab.id] || Trophy;
+
+  useViewEntrance(rootRef, [activeTabId]);
+
   return (
-    <div className={`info-tile ${featured ? "info-tile--featured" : ""}`}>
-      <Icon size={18} aria-hidden="true" />
-      <span>{label}</span>
-      <strong>{value}</strong>
+    <section className="view rankings-view" ref={rootRef}>
+      <PageHeader eyebrow="新品排行榜" title="按你关心的方式排序" icon={Trophy} meta="排行榜" />
+
+      <section className="rank-tabbar" aria-label="排行榜分类" data-reveal>
+        {rankingTabs.map((tab) => {
+          const Icon = rankingIcons[tab.id] || Trophy;
+          const isActive = activeTab.id === tab.id;
+
+          return (
+            <button
+              className={isActive ? "is-active" : ""}
+              key={tab.id}
+              type="button"
+              onClick={() => onTabChange(tab.id)}
+              aria-pressed={isActive}
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </section>
+
+      <section className="rank-summary" data-reveal>
+        <ActiveIcon size={20} aria-hidden="true" />
+        <div>
+          <h2>{activeTab.label}</h2>
+          <p>{activeTab.summary}</p>
+        </div>
+      </section>
+
+      <section className="ranking-list" aria-label={activeTab.label}>
+        {activeTab.entries.map((entry, index) => (
+          <article className="ranking-card" key={`${activeTab.id}-${entry.name}`} data-reveal>
+            <span className="rank-number">{String(index + 1).padStart(2, "0")}</span>
+            <div className="ranking-card__main">
+              <div className="ranking-card__title">
+                <div>
+                  <h2>{entry.name}</h2>
+                  <p>{entry.brand}</p>
+                </div>
+                <span>{entry.price}</span>
+              </div>
+              <p>{entry.reason}</p>
+              <TagRow tags={entry.tags} />
+            </div>
+            <div className="rank-metric">
+              <span>{activeTab.metricLabel}</span>
+              <strong>{entry.metric}</strong>
+              <em>{entry.trend}</em>
+            </div>
+          </article>
+        ))}
+      </section>
+    </section>
+  );
+}
+
+function NearbyView() {
+  const rootRef = useRef(null);
+  const [status, setStatus] = useState(AMAP_KEY ? "idle" : "needs-key");
+  const [stores, setStores] = useState([]);
+  const [message, setMessage] = useState(AMAP_KEY ? "正在准备附近奶茶店搜索" : "缺少高德地图 Key");
+  const [originLabel, setOriginLabel] = useState("");
+  const hasAutoSearchedRef = useRef(false);
+
+  useViewEntrance(rootRef, [status, stores.length]);
+
+  const externalSearchUrl = "https://uri.amap.com/search?keyword=%E5%A5%B6%E8%8C%B6";
+
+  const searchNearby = async () => {
+    if (!AMAP_KEY) {
+      setStatus("needs-key");
+      setMessage("请在 .env.local 配置 VITE_AMAP_KEY 后重启开发服务。");
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      setStatus("error");
+      setMessage("当前浏览器不支持定位，先用高德地图搜索附近奶茶店。");
+      return;
+    }
+
+    setStatus("loading");
+    setMessage("正在定位并搜索 3 公里内的奶茶店");
+
+    try {
+      if (AMAP_SECURITY_JS_CODE) {
+        window._AMapSecurityConfig = { securityJsCode: AMAP_SECURITY_JS_CODE };
+      }
+
+      const position = await getBrowserPosition();
+      const { longitude, latitude } = position.coords;
+      const AMap = await AMapLoader.load({
+        key: AMAP_KEY,
+        version: "2.0",
+        plugins: ["AMap.PlaceSearch"],
+      });
+
+      const pois = await searchMilkTeaPois(AMap, [longitude, latitude]);
+      setStores(pois);
+      setOriginLabel(`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+      setStatus(pois.length > 0 ? "ready" : "empty");
+      setMessage(pois.length > 0 ? `找到 ${pois.length} 家附近奶茶店` : "附近 3 公里暂时没有搜索结果");
+    } catch (error) {
+      setStores([]);
+      setStatus("error");
+      setMessage(getLocationErrorMessage(error));
+    }
+  };
+
+  useEffect(() => {
+    if (!AMAP_KEY || hasAutoSearchedRef.current) return;
+    hasAutoSearchedRef.current = true;
+    searchNearby();
+  }, []);
+
+  return (
+    <section className="view nearby-view" ref={rootRef}>
+      <PageHeader eyebrow="附近奶茶店" title="找离你最近的一杯" icon={MapPin} meta="附近门店" />
+
+      <section className={`nearby-status is-${status}`} data-reveal>
+        <StatusIcon status={status} />
+        <div>
+          <h2>{status === "ready" ? "附近搜索完成" : "附近搜索"}</h2>
+          <p>{message}</p>
+          {originLabel ? <span>定位点 {originLabel}</span> : null}
+        </div>
+      </section>
+
+      <div className="nearby-actions" data-reveal>
+        <button className="primary-button" type="button" onClick={searchNearby} disabled={status === "loading"}>
+          {status === "loading" ? <LoaderCircle size={17} aria-hidden="true" /> : <LocateFixed size={17} aria-hidden="true" />}
+          <span>{status === "loading" ? "搜索中" : "重新定位"}</span>
+        </button>
+        <a className="secondary-link" href={externalSearchUrl} rel="noreferrer" target="_blank">
+          <ExternalLink size={17} aria-hidden="true" />
+          高德搜索
+        </a>
+      </div>
+
+      {stores.length > 0 ? (
+        <section className="store-list" aria-label="附近奶茶店">
+          {stores.map((store, index) => (
+            <article className="store-card" key={store.id || `${store.name}-${index}`} data-reveal>
+              <span className="store-index">{index + 1}</span>
+              <div>
+                <h2>{store.name}</h2>
+                <p>{store.address || "暂无详细地址"}</p>
+                <span>{formatDistance(store.distance)} · {store.tel || "电话以地图为准"}</span>
+              </div>
+              <a href={store.link} rel="noreferrer" target="_blank" aria-label={`在高德地图查看${store.name}`}>
+                <Navigation size={18} aria-hidden="true" />
+              </a>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <section className="hint-list" aria-label="附近门店建议">
+          {nearbySearchHints.map((hint) => (
+            <article className="hint-card" key={hint} data-reveal>
+              <MapPin size={17} aria-hidden="true" />
+              <p>{hint}</p>
+            </article>
+          ))}
+        </section>
+      )}
+    </section>
+  );
+}
+
+function getBrowserPosition() {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      maximumAge: 60 * 1000,
+      timeout: 12000,
+    });
+  });
+}
+
+function searchMilkTeaPois(AMap, center) {
+  return new Promise((resolve, reject) => {
+    const placeSearch = new AMap.PlaceSearch({
+      city: "全国",
+      pageSize: 10,
+      pageIndex: 1,
+      type: "餐饮服务",
+      extensions: "all",
+    });
+
+    placeSearch.searchNearBy("奶茶", center, 3000, (status, result) => {
+      if (status !== "complete") {
+        reject(new Error(result?.info || "高德地图搜索失败"));
+        return;
+      }
+
+      const pois = result?.poiList?.pois || [];
+      resolve(
+        pois.map((poi) => ({
+          id: poi.id,
+          name: poi.name,
+          address: poi.address,
+          tel: poi.tel,
+          distance: poi.distance,
+          link: `https://uri.amap.com/marker?position=${poi.location?.lng},${poi.location?.lat}&name=${encodeURIComponent(poi.name)}`,
+        })),
+      );
+    });
+  });
+}
+
+function getLocationErrorMessage(error) {
+  if (error?.code === 1) return "定位权限被拒绝，可以改用高德地图搜索附近奶茶店。";
+  if (error?.code === 2) return "暂时无法获取当前位置，可以稍后重试。";
+  if (error?.code === 3) return "定位超时，可以稍后重试或打开高德地图搜索。";
+  return error?.message || "附近搜索暂时不可用。";
+}
+
+function StatusIcon({ status }) {
+  if (status === "loading") return <LoaderCircle className="spin" size={22} aria-hidden="true" />;
+  if (status === "ready") return <Store size={22} aria-hidden="true" />;
+  if (status === "needs-key" || status === "error") return <AlertCircle size={22} aria-hidden="true" />;
+  return <MapPin size={22} aria-hidden="true" />;
+}
+
+function formatDistance(distance) {
+  const meters = Number(distance);
+  if (!Number.isFinite(meters)) return "距离以地图为准";
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1)}km`;
+  return `${Math.round(meters)}m`;
+}
+
+function RecipesView() {
+  const rootRef = useRef(null);
+  useViewEntrance(rootRef, []);
+
+  return (
+    <section className="view recipes-view" ref={rootRef}>
+      <PageHeader eyebrow="在家做奶茶" title="把门店口味搬回家" icon={CookingPot} meta="家庭奶茶" />
+
+      <section className="recipe-list" aria-label="奶茶配方">
+        {homemadeRecipes.map((recipe, index) => (
+          <article className="recipe-card" key={recipe.name} data-reveal>
+            <div className="recipe-card__top">
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              <div>
+                <h2>{recipe.name}</h2>
+                <p>{recipe.taste}</p>
+              </div>
+            </div>
+            <div className="recipe-meta">
+              <span><Clock3 size={15} aria-hidden="true" />{recipe.time}</span>
+              <span><Sparkles size={15} aria-hidden="true" />{recipe.difficulty}</span>
+            </div>
+            <div className="ingredient-grid">
+              {recipe.ingredients.map((item) => (
+                <span key={item}>{item}</span>
+              ))}
+            </div>
+            <ol className="step-list">
+              {recipe.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <TagRow tags={recipe.tags} />
+          </article>
+        ))}
+      </section>
+    </section>
+  );
+}
+
+function VideosView() {
+  const rootRef = useRef(null);
+  useViewEntrance(rootRef, []);
+
+  return (
+    <section className="view videos-view" ref={rootRef}>
+      <PageHeader eyebrow="奶茶热门视频" title="看完再决定喝哪杯" icon={Video} meta="热门视频" />
+
+      <section className="video-list" aria-label="热门视频">
+        {hotVideos.map((video) => (
+          <article className="video-card" key={video.title} data-reveal>
+            <a className="video-thumb" href={video.link} rel="noreferrer" target="_blank" aria-label={`打开${video.title}`}>
+              <Play size={28} aria-hidden="true" />
+              <span>{video.duration}</span>
+            </a>
+            <div className="video-card__body">
+              <div className="video-card__meta">
+                <span>{video.platform}</span>
+                <span>{video.views}</span>
+              </div>
+              <h2>{video.title}</h2>
+              <p>{video.summary}</p>
+              <div className="video-footer">
+                <span><Heart size={15} aria-hidden="true" />{video.creator}</span>
+                <a href={video.link} rel="noreferrer" target="_blank">
+                  查看
+                  <ChevronRight size={16} aria-hidden="true" />
+                </a>
+              </div>
+              <TagRow tags={video.tags} />
+            </div>
+          </article>
+        ))}
+      </section>
+    </section>
+  );
+}
+
+function TagRow({ tags }) {
+  return (
+    <div className="tag-row">
+      {tags.map((tag) => (
+        <span className="tag" key={tag}>{tag}</span>
+      ))}
     </div>
   );
 }
 
-function TeaDetail({ tea, onBack }) {
-  const rootRef = useRef(null);
-
-  useViewEntrance(rootRef, [tea.id]);
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".step-list li", {
-          autoAlpha: 0,
-          x: -12,
-          duration: 0.52,
-          ease: "power2.out",
-          stagger: 0.08,
-          clearProps: "transform,opacity,visibility",
-        });
-        gsap.fromTo(
-          ".info-tile--featured",
-          { boxShadow: "0 0 0 rgba(0,0,0,0)" },
-          {
-            boxShadow: "0 16px 34px rgba(124, 87, 48, 0.18)",
-            duration: 1.4,
-            ease: "sine.inOut",
-            repeat: -1,
-            yoyo: true,
-          },
-        );
-      });
-
-      return () => mm.revert();
-    },
-    { scope: rootRef, dependencies: [tea.id] },
-  );
-
-  return (
-    <main className="detail-view animated-view" ref={rootRef}>
-      <header className="detail-header" data-animate>
-        <button className="icon-button" type="button" onClick={onBack} aria-label="返回今日茶">
-          <ArrowLeft size={22} aria-hidden="true" />
-        </button>
-        <div>
-          <p className="eyebrow">冲泡教学</p>
-          <h1>{tea.name}</h1>
-        </div>
-      </header>
-
-      <section className="detail-hero" style={{ "--tea": tea.color, "--accent": tea.accent }} data-animate>
-        <div className="detail-hero__leaf">
-          <Leaf size={64} strokeWidth={1.5} aria-hidden="true" />
-        </div>
-        <div>
-          <p>{tea.category} · {tea.origin}</p>
-          <h2>{tea.headline}</h2>
-        </div>
-      </section>
-
-      <TeaScene tea={tea} compact />
-
-      <section className="brew-grid brew-grid--detail" aria-label="冲泡参数" data-animate>
-        <InfoTile icon={Thermometer} label="水温" value={tea.brew.water} featured />
-        <InfoTile icon={Scale} label="投茶" value={tea.brew.leaf} />
-        <InfoTile icon={Timer} label="时间" value={tea.brew.steep} featured />
-        <InfoTile icon={Droplets} label="茶具" value={tea.brew.ware} />
-      </section>
-
-      <section className="steps-section ritual-section" data-animate>
-        <div className="section-title">
-          <div>
-            <p className="eyebrow">冲泡节奏</p>
-            <h2>步骤</h2>
-          </div>
-          <Waves size={21} aria-hidden="true" />
-        </div>
-        <ol className="step-list">
-          {tea.brew.steps.map((step, index) => (
-            <li key={step}>
-              <span>{String(index + 1).padStart(2, "0")}</span>
-              <p>{step}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="note-panel note-panel--detail" data-animate>
-        <h2>茶席小记</h2>
-        <p>{tea.cultureNote}</p>
-      </section>
-    </main>
-  );
-}
-
-function TeaMap({ activeRegion, activeRegionId, onSelectRegion }) {
-  const rootRef = useRef(null);
-  const regionPanelRef = useRef(null);
-  const shouldAlignPanelRef = useRef(false);
-
-  const selectRegion = (regionId) => {
-    shouldAlignPanelRef.current = true;
-    onSelectRegion(regionId);
-  };
-
-  useEffect(() => {
-    if (!shouldAlignPanelRef.current) return undefined;
-
-    shouldAlignPanelRef.current = false;
-    const timer = window.setTimeout(() => {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const panel = regionPanelRef.current;
-      const nav = document.querySelector(".bottom-nav");
-
-      if (!panel || !nav) return;
-
-      const panelRect = panel.getBoundingClientRect();
-      const navRect = nav.getBoundingClientRect();
-      const overlap = panelRect.bottom - navRect.top;
-
-      if (overlap > 0) {
-        window.scrollBy({
-          top: overlap + 18,
-          behavior: reduceMotion ? "auto" : "smooth",
-        });
-      }
-    }, 120);
-
-    return () => window.clearTimeout(timer);
-  }, [activeRegionId]);
-
-  useViewEntrance(rootRef, [activeRegionId]);
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".map-marker", {
-          autoAlpha: 0,
-          scale: 0.86,
-          duration: 0.52,
-          ease: "back.out(1.5)",
-          stagger: 0.05,
-          clearProps: "opacity,visibility",
-        });
-        gsap.fromTo(
-          ".tea-route",
-          { strokeDashoffset: 140 },
-          {
-            strokeDashoffset: 0,
-            duration: 4.6,
-            ease: "none",
-            repeat: -1,
-          },
-        );
-      });
-
-      return () => mm.revert();
-    },
-    { scope: rootRef, dependencies: [] },
-  );
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".region-panel", {
-          autoAlpha: 0,
-          y: 16,
-          duration: 0.45,
-          ease: "power2.out",
-          clearProps: "transform,opacity,visibility",
-        });
-        gsap.fromTo(
-          ".map-marker.is-active",
-          { scale: 0.95 },
-          { scale: 1, duration: 0.32, ease: "back.out(1.8)", clearProps: "scale" },
-        );
-      });
-
-      return () => mm.revert();
-    },
-    { scope: rootRef, dependencies: [activeRegionId] },
-  );
-
-  return (
-    <main className="map-view animated-view" ref={rootRef}>
-      <header className="page-header" data-animate>
-        <div>
-          <p className="eyebrow">茶叶地图</p>
-          <h1>从世界产区看一杯茶</h1>
-        </div>
-      </header>
-
-      <section className="map-panel" aria-label="世界茶叶产区" data-animate>
-        <WorldMap />
-        {mapRegions.map((region) => (
-          <button
-            className={`map-marker ${region.id === activeRegionId ? "is-active" : ""}`}
-            key={region.id}
-            type="button"
-            style={{ left: `${region.x}%`, top: `${region.y}%` }}
-            onClick={() => selectRegion(region.id)}
-            aria-label={`查看${region.name}茶叶产区`}
-          >
-            <span className="marker-dot" />
-            <span className="marker-label">{region.name}</span>
-          </button>
-        ))}
-      </section>
-
-      <section className="map-legend" aria-label="茶路图例" data-animate>
-        <CultureItem icon={Route} label="茶路" value={activeRegion.routeHint} />
-        <CultureItem icon={Compass} label="茶类" value={activeRegion.teaType} />
-      </section>
-
-      <section className="region-panel" ref={regionPanelRef} aria-live="polite">
-        <div className="region-panel__header">
-          <div>
-            <p>{activeRegion.area}</p>
-            <h2>{activeRegion.name}</h2>
-          </div>
-          <button
-            className="icon-button icon-button--small"
-            type="button"
-            onClick={() => selectRegion(mapRegions[0].id)}
-            aria-label="回到中国茶区"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="region-tea">{activeRegion.representativeTea}</p>
-        <p>{activeRegion.description}</p>
-        <p className="region-culture">{activeRegion.cultureNote}</p>
-        <div className="tag-row">
-          {activeRegion.flavorTags.map((tag) => (
-            <span className="tag tag--map" key={tag}>{tag}</span>
-          ))}
-        </div>
-      </section>
-    </main>
-  );
-}
-
-function WorldMap() {
-  return (
-    <svg className="world-map" viewBox="0 0 100 64" role="img" aria-label="插画式世界地图">
-      <rect width="100" height="64" rx="6" fill="#edf5f2" />
-      <path
-        d="M14 21c3-5 10-7 16-5 4 1 7 4 11 4 2 0 4-1 6 1 2 2 0 5-3 6-4 1-7-1-10 2-3 2-2 6-5 8-5 3-12-1-13-6-3-2-5-6-2-10Z"
-        fill="#86b693"
-      />
-      <path
-        d="M29 39c4-1 9 2 10 6 1 5-4 11-9 13-3-4-6-8-5-12 1-3 2-5 4-7Z"
-        fill="#c99a5b"
-      />
-      <path
-        d="M45 18c7-5 19-5 29-1 5 2 9 5 12 9 3 3 5 7 4 10-2 4-8 3-12 1-5-2-7-1-12 2-5 3-11 2-13-3-2-4-6-5-10-5-4-1-5-5-2-8 1-2 2-3 4-5Z"
-        fill="#78aa80"
-      />
-      <path
-        d="M51 36c4 0 8 3 9 8 1 6-3 12-8 13-4-2-6-6-6-11 0-5 2-8 5-10Z"
-        fill="#b57955"
-      />
-      <path
-        d="M78 42c5-1 10 1 13 5 2 3 1 7-3 8-5 1-11-2-13-6-2-3 0-6 3-7Z"
-        fill="#7ea9bf"
-      />
-      <AnimatedMapRoutes />
-      <path
-        d="M8 14c20-8 45-10 76-2"
-        fill="none"
-        stroke="#d3e2de"
-        strokeDasharray="2 3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M10 52c24-7 51-7 80 0"
-        fill="none"
-        stroke="#d3e2de"
-        strokeDasharray="2 3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function AnimatedMapRoutes() {
-  return (
-    <g className="tea-routes" aria-hidden="true">
-      <path
-        className="tea-route"
-        d="M42 29 C51 21 62 24 73 38 C78 44 84 45 91 47"
-        fill="none"
-        stroke="#cf7549"
-        strokeWidth="0.9"
-        strokeDasharray="4 3"
-        strokeLinecap="round"
-      />
-      <path
-        className="tea-route tea-route--secondary"
-        d="M74 38 C68 43 63 49 54 57 C49 54 47 46 43 39"
-        fill="none"
-        stroke="#274f42"
-        strokeWidth="0.7"
-        strokeDasharray="3 3"
-        strokeLinecap="round"
-      />
-      <circle cx="73" cy="38" r="1.2" fill="#f2cb6f" />
-      <circle cx="53" cy="57" r="1" fill="#f2cb6f" />
-      <circle cx="87" cy="34" r="1" fill="#f2cb6f" />
-    </g>
-  );
-}
-
-function BottomNav({ active, onHome, onMap }) {
+function BottomNav({ active, onChange }) {
   return (
     <nav className="bottom-nav" aria-label="主要导航">
       {navItems.map((item) => {
         const Icon = item.icon;
-        const handleClick = item.id === "home" ? onHome : onMap;
+        const isActive = active === item.id;
 
         return (
           <button
-            className={active === item.id ? "is-active" : ""}
+            className={isActive ? "is-active" : ""}
             key={item.id}
             type="button"
-            onClick={handleClick}
-            aria-current={active === item.id ? "page" : undefined}
+            onClick={() => onChange(item.id)}
+            aria-current={isActive ? "page" : undefined}
           >
             <Icon size={21} aria-hidden="true" />
             <span>{item.label}</span>
